@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/HttpRetry.FaultServer/HttpRetry.FaultServer.csproj" />
+  <Project Path="src/HttpRetry.Diagnostics/HttpRetry.Diagnostics.csproj" />
+  <Project Path="src/HttpRetry.Client/HttpRetry.Client.csproj" />
+  <Project Path="src/HttpRetry.Runner/HttpRetry.Runner.csproj" />
+  <Project Path="tests/HttpRetry.Tests/HttpRetry.Tests.csproj" />
+</Solution>
