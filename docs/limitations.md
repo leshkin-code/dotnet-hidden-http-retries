@@ -1,9 +1,9 @@
-# Limits of the evidence
+# Границы достоверности
 
-- This is a local HTTP/1.1 experiment. No TLS, HTTP/2, HTTP/3, real application side effects or external proxies are modeled. Other local processes could interfere. Use a quiet machine.
-- The parser accepts GET, HEAD, PUT, POST and DELETE on / with a single nonempty Host. Header names use ASCII letters, digits and hyphens. Headers including the request line are limited to 8192 bytes and bodies to 65536. Duplicate lengths, invalid lengths, Transfer-Encoding, Expect and Upgrade are rejected. TransferEncoding is null for all accepted requests. Rejected headers are never exported.
-- Each listener accepts at most 32 connections. Each connection has a 10-second default deadline and the current fixtures serve at most two requests per connection. The client limits response headers to 8 KiB and buffered bodies to 64 KiB.
-- Raw request bytes read and response bytes successfully written remain in memory. JSON exports byte counts and selected metadata. Partial writes on I/O failure are indeterminate. Application writes do not establish peer receipt. F08 reads no bytes by design.
-- ShutdownSend and ResetRequested describe socket operations. Exact FIN/RST verification is unsupported by this harness. F08 checks zero-time linger and reports Unsupported if unavailable. No packet capture was performed.
-- Events are process-wide. Concurrent unrelated HTTP activity would contaminate counts. Avoid parallel probes. Multi-call totals cannot assign every connection to a unique logical call.
-- Five trials on one runtime measure repeatability within a narrow configuration. The observations cannot establish a general retry policy or a safe way to disable retries. The file scan detects common patterns only.
+- Локальный стенд моделирует открытый HTTP/1.1. TLS, HTTP/2, HTTP/3, внешние прокси и настоящие прикладные изменения не исследуются. Другие локальные процессы могут вмешаться в эксперимент.
+- Парсер принимает GET, HEAD, PUT, POST и DELETE на пути `/` с одним непустым Host. Имена полей ограничены буквами ASCII, цифрами и дефисами. Заголовки вместе с первой строкой ограничены 8192 байтами, тело — 65536. Повторные и некорректные длины, Transfer-Encoding, Expect и Upgrade отклоняются. Для принятых запросов `TransferEncoding` равен null. Отклонённые заголовки не экспортируются.
+- На слушатель приходится до 32 соединений. Срок обработки соединения по умолчанию 10 секунд, текущие сценарии обслуживают до двух запросов на соединение. Клиент ограничивает заголовки ответа 8 КиБ, буфер тела 64 КиБ.
+- Прочитанные байты запроса и успешно записанные байты ответа остаются в памяти. JSON содержит размеры и выбранные метаданные. При ошибке ввода-вывода точный размер частичной записи неизвестен. Запись сама по себе не доказывает получение. F08 намеренно не читает данные.
+- `ShutdownSend` и `ResetRequested` описывают операции сокета. Стенд не определяет точные FIN/RST. В F08 проверяется нулевой linger, при недоступности возвращается `Unsupported`. Захват пакетов не проводился.
+- События общие для процесса. Параллельные HTTP-запросы исказят измерения. При нескольких вызовах общие суммы не позволяют однозначно связать каждое соединение с вызовом.
+- Пять повторений на одной версии проверяют воспроизводимость в заданных условиях. Фильтр чтений B может повлиять на время выполнения. Дедупликация C живёт только в памяти одного процесса. Исследование не устанавливает универсальную политику повторов или способ их гарантированно отключить. Проверка файлов выявляет лишь известные шаблоны.

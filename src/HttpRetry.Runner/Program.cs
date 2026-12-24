@@ -9,8 +9,9 @@ using HttpRetry.FaultServer;
 
 namespace HttpRetry.Runner;
 
-public record Scenario(string Id, string Method, ContentMode Content, Fault Fault, bool ExplicitLength = false, int TimeoutMs = 5000, int Calls = 1);
-public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observation[] Events, Connection[] Connections)
+public record Scenario(string Id, string Method, ContentMode Content, Fault Fault, bool ExplicitLength = false, int TimeoutMs = 5000, int Calls = 1,
+    int? Prefix = null, bool? Deduplicate = null, bool Fingerprint = false);
+public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observation[] Events, Connection[] Connections, int[]? Reads, int? Changes, int? Duplicates)
 {
     public int RequestStart => Events.Count(e => e.Name == "RequestStart");
     public int RequestHeadersStart => Events.Count(e => e.Name == "RequestHeadersStart");
@@ -36,6 +37,28 @@ public static class Program
         new("T12","GET",ContentMode.None,Fault.PartialHeaders)
     ];
 
+    static IEnumerable<Scenario> ResearchCases()
+    {
+        int i = 0;
+        foreach (string method in new[] { "GET", "POST", "PUT", "DELETE", "HEAD" })
+        {
+            foreach (var mode in new[] { ContentMode.None, ContentMode.Empty })
+                yield return new($"A{++i:00}", method, mode, Fault.CloseBeforeHeaders, Fingerprint: true);
+            if (method is "GET" or "POST")
+            {
+                yield return new($"A{++i:00}", method, ContentMode.Empty, Fault.CloseBeforeHeaders, ExplicitLength: true, Fingerprint: true);
+                yield return new($"A{++i:00}", method, ContentMode.Data, Fault.CloseBeforeHeaders, Fingerprint: true);
+            }
+        }
+        i = 0;
+        foreach (int length in new[] { 0, 1, 7, 17, 28, 36, 57, 59, 61 })
+            yield return new($"B{++i:00}", "GET", ContentMode.None, Fault.Success200, Prefix: length);
+        yield return new("C01", "POST", ContentMode.None, Fault.CloseBeforeHeaders, Deduplicate: false);
+        yield return new("C02", "POST", ContentMode.Empty, Fault.CloseBeforeHeaders, Deduplicate: false);
+        yield return new("C03", "POST", ContentMode.Data, Fault.CloseBeforeHeaders, Deduplicate: false);
+        yield return new("C04", "POST", ContentMode.None, Fault.CloseBeforeHeaders, Deduplicate: true);
+    }
+
     static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
     static string Label<T>(T value) where T : Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
     static T Parse<T>(string value) where T : struct, Enum =>
@@ -44,20 +67,22 @@ public static class Program
     public static async Task<Trial> Measure(Scenario scenario, int iteration, CancellationToken token)
     {
         using var listener = new HttpEvents();
-        var server = new Server(scenario.Fault);
+        var server = new Server(scenario.Fault, prefix: scenario.Prefix, deduplicate: scenario.Deduplicate, fingerprint: scenario.Fingerprint);
+        int[]? reads = null;
         List<Outcome> outcomes = [];
         int calls;
         await using (server)
         {
-            using var probe = new Probe(TimeSpan.FromMilliseconds(scenario.TimeoutMs));
+            using var probe = new Probe(TimeSpan.FromMilliseconds(scenario.TimeoutMs), observeReads: scenario.Prefix.HasValue);
             for (int i = 0; i < scenario.Calls; i++)
             {
-                outcomes.Add(await probe.SendAsync(server.Address, scenario.Method, scenario.Content, scenario.ExplicitLength, token));
+                outcomes.Add(await probe.SendAsync(server.Address, scenario.Method, scenario.Content, scenario.ExplicitLength, token, scenario.Deduplicate.HasValue));
                 token.ThrowIfCancellationRequested();
             }
             calls = probe.Calls;
+            if (scenario.Prefix.HasValue) reads = probe.Reads.ToArray();
         }
-        return new(iteration, calls, outcomes.ToArray(), listener.Snapshot(), server.Connections.ToArray());
+        return new(iteration, calls, outcomes.ToArray(), listener.Snapshot(), server.Connections.ToArray(), reads, server.Operations?.Changes, server.Operations?.Duplicates);
     }
 
     static async Task<JsonElement> Isolated(Scenario scenario, int iteration, CancellationToken token)
@@ -104,28 +129,31 @@ public static class Program
         {
             if (args is ["worker", var id, var index])
             {
-                Console.WriteLine(JsonSerializer.Serialize(await Measure(Matrix.Single(s => s.Id == id), int.Parse(index), stop.Token), Json));
+                Console.WriteLine(JsonSerializer.Serialize(await Measure(Matrix.Concat(ResearchCases()).Single(s => s.Id == id), int.Parse(index), stop.Token), Json));
                 return 0;
             }
             if (args.Length == 0 || args[0] is "help" or "--help" or "list")
             {
-                Console.WriteLine("matrix [--iterations 5] | run [--iterations 1] [--method GET|HEAD|POST|PUT|DELETE] [--content none|empty|data] [--length auto|explicit] [--timeout-ms 1..10000] [--calls 1..4] [--fault NAME]");
+                Console.WriteLine("research [--iterations 5] | matrix [--iterations 5] | run [--iterations 1] [--method GET|HEAD|POST|PUT|DELETE] [--content none|empty|data] [--length auto|explicit] [--timeout-ms 1..10000] [--calls 1..4] [--fault NAME]");
                 Console.WriteLine("Faults: " + string.Join(", ", Enum.GetValues<Fault>().Select(f => Label(f))));
-                foreach (var s in Matrix) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)}");
+                foreach (var s in Matrix.Concat(ResearchCases())) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)} explicit={s.ExplicitLength} prefix={s.Prefix} deduplicate={s.Deduplicate}");
                 return 0;
             }
-            bool matrix = args[0] == "matrix";
-            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected run or matrix and option/value pairs");
+            bool matrix = args[0] is "matrix" or "research";
+            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected run, research or matrix and option/value pairs");
             var options = args.Skip(1).Chunk(2).ToDictionary(a => a[0], a => a[1]);
             if (options.Keys.Any(k => k != "--iterations" && (matrix || k is not ("--method" or "--content" or "--fault" or "--length" or "--timeout-ms" or "--calls"))))
                 throw new ArgumentException("Unknown option");
             int count = int.Parse(options.GetValueOrDefault("--iterations", matrix ? "5" : "1"));
             if (count is < 1 or > 100) throw new ArgumentException("Iterations must be 1..100");
-            Scenario[] scenarios = matrix ? Matrix : [Custom(options)];
+            Scenario[] scenarios = args[0] == "research" ? ResearchCases().ToArray() : matrix ? Matrix : [Custom(options)];
             var environment = new
             {
                 BuildSdk = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().Single(x => x.Key == "BuildSdk").Value,
                 Runtime = RuntimeInformation.FrameworkDescription,
+                HttpAssembly = typeof(HttpClient).Assembly.GetName().Version?.ToString(),
+                HttpFile = typeof(HttpClient).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version,
+                HttpInformational = typeof(HttpClient).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
                 OS = RuntimeInformation.OSDescription,
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 HttpVersion = "1.1",

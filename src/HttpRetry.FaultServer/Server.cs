@@ -12,7 +12,7 @@ public enum Fault
     CloseAfterBodyPart, KeepAliveThenClose, ImmediateReset
 }
 
-public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close);
+public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close, string? OperationId = null);
 
 public static class Parser
 {
@@ -44,6 +44,7 @@ public static class Parser
             throw new InvalidDataException("Unsupported request line");
 
         int? length = null;
+        string? operationId = null;
         bool host = false, close = false;
         foreach (var line in lines.Skip(1))
         {
@@ -54,6 +55,10 @@ public static class Parser
             string value = line[(colon + 1)..].Trim(' ', '\t');
             switch (line[..colon].ToLowerInvariant())
             {
+                case "x-operation-id":
+                    if (operationId != null || value != "synthetic-1") throw new InvalidDataException("Invalid synthetic ID");
+                    operationId = value;
+                    break;
                 case "host":
                     if (host || value.Length == 0) throw new InvalidDataException("Invalid Host");
                     host = true;
@@ -82,7 +87,7 @@ public static class Parser
             capture.Write(body, offset, n);
             offset += n;
         }
-        return new(parts[0], length, null, size, close);
+        return new(parts[0], length, null, size, close, operationId);
     }
 }
 
@@ -91,6 +96,8 @@ public sealed class Connection(int id)
     public int Id => id;
     [JsonIgnore] public MemoryStream Received { get; } = new();
     [JsonIgnore] public MemoryStream Sent { get; } = new();
+    public OperationResult? Operation { get; internal set; }
+    public string? NormalizedSha256 { get; internal set; }
     public long ReceivedBytes => Received.Length;
     public long SentBytes => Sent.Length;
     public List<RequestInfo> Requests { get; } = [];
@@ -108,9 +115,16 @@ public sealed class Server : IAsyncDisposable
     public ConcurrentQueue<Connection> Connections { get; } = new();
     public Uri Address { get; }
 
-    public Server(Fault fault, TimeSpan? deadline = null)
+    readonly int? prefix;
+    readonly bool fingerprint;
+    public OperationCounter? Operations { get; }
+
+    public Server(Fault fault, TimeSpan? deadline = null, int? prefix = null, bool? deduplicate = null, bool fingerprint = false)
     {
         this.fault = fault;
+        this.prefix = prefix;
+        this.fingerprint = fingerprint;
+        if (deduplicate.HasValue) Operations = new OperationCounter(deduplicate.Value);
         this.deadline = deadline ?? TimeSpan.FromSeconds(10);
         listener.Start(16);
         Address = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
@@ -166,6 +180,19 @@ public sealed class Server : IAsyncDisposable
                 finally { if (log.ReceivedBytes > before) log.StartedRequests++; }
                 if (request == null) { log.End = "PeerClosed"; return; }
                 log.Requests.Add(request);
+                if (fingerprint)
+                {
+                    // Series A has a single request per connection. Preserve order, casing and body.
+                    string wire = Encoding.Latin1.GetString(log.Received.ToArray());
+                    string normalized = wire.Replace($"\r\nHost: 127.0.0.1:{Address.Port}\r\n", "\r\nHost: 127.0.0.1:<port>\r\n", StringComparison.Ordinal);
+                    if (wire == normalized) throw new InvalidDataException("Expected loopback Host");
+                    log.NormalizedSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.Latin1.GetBytes(normalized)));
+                }
+                if (Operations != null)
+                {
+                    if (request.Method != "POST" || request.OperationId == null) throw new InvalidDataException("Expected synthetic POST");
+                    log.Operation = Operations.Apply(request.OperationId);
+                }
                 bool keep = fault == Fault.KeepAliveThenClose && log.Requests.Count == 1 && !request.Close;
                 string status = fault == Fault.Status503 ? "503 Service Unavailable" : "200 OK";
                 string header = $"HTTP/1.1 {status}\r\nContent-Length: 4\r\nConnection: {(keep ? "keep-alive" : "close")}\r\n\r\n";
@@ -178,6 +205,7 @@ public sealed class Server : IAsyncDisposable
                     Fault.CloseAfterBodyPart when request.Method != "HEAD" => header + "da",
                     _ => header + (request.Method == "HEAD" ? "" : "data")
                 };
+                if (prefix is int length) response = response[..length];
                 if (response.Length > 0)
                 {
                     var bytes = Encoding.ASCII.GetBytes(response);

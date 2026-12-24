@@ -1,20 +1,22 @@
-# Measurement protocol
+# Протокол измерений
 
-One logical call increments SendAsync immediately before invoking HttpClient. RequestStart marks a runtime operation. RequestHeadersStart signals an attempt to write request headers. Neither event proves delivery. Tcp counts successful accepts. Started counts request boundaries where the parser consumed at least one byte, including incomplete messages. Complete requires a valid request line, headers and the entire declared body.
+Перед вызовом `HttpClient` увеличивается счётчик `SendAsync`. Событие `RequestStart` отмечает начало логической операции, а `RequestHeadersStart` — попытку сформировать заголовки. Доставку устанавливаем по серверу. `Tcp` считает успешные принятия соединений. `Started` учитывает сообщения, у которых парсер прочитал хотя бы один байт, включая незавершённые. Для `Complete` нужны допустимая строка запроса, заголовки и всё объявленное тело.
 
-Connection IDs in events belong to the runtime. IDs in Connections are local accept ordinals. Compare counts independently. There is no shared identifier. Outcomes follow call order. Status is available only after buffered completion. ResponseHeadersStop may record a status even if reading the body fails. Error trees preserve types and categories without messages or stacks.
+Идентификаторы в `Events` назначает runtime, а в `Connections` — сервер в порядке приёма соединений. Пространства независимы. `Outcomes` следует порядку вызовов. Статус доступен после завершения буферизации. В `ResponseHeadersStop` статус может быть виден и при последующей ошибке чтения тела. Цепочки ошибок сохраняют типы и категории без сообщений и стеков.
 
-| ID | CLI fault | Server action |
+| ID | CLI fault | Действие сервера |
 |---|---|---|
-| F01 | success200 | 200 with four bytes |
-| F02 | status503 | 503 with four bytes |
-| F03 | close-before-headers | Read the entire request, send zero bytes |
-| F04 | close-after-headers | Declare four bytes, send headers only |
-| F05 | partial-headers | Stop inside the Content-Length field name |
-| F06 | close-after-body-part | Send two of four bytes |
-| F07 | keep-alive-then-close | Return 200 on the first request per connection, close before answering the second |
-| F08 | immediate-reset | Request abortive close immediately after accept, before parsing |
+| F01 | success200 | 200 и четыре байта |
+| F02 | status503 | 503 и четыре байта |
+| F03 | close-before-headers | Полностью прочитать запрос и закрыть без записи |
+| F04 | close-after-headers | Объявить четыре байта и записать только заголовки |
+| F05 | partial-headers | Оборвать имя Content-Length |
+| F06 | close-after-body-part | Передать два из четырёх байтов |
+| F07 | keep-alive-then-close | Ответить 200 на первый запрос соединения, закрыть до ответа на второй |
+| F08 | immediate-reset | Запросить аварийное закрытие сразу после приёма, до разбора |
 
-HEAD always omits response content. F04 and F06 therefore produce valid HEAD responses. F07 starts over on a new connection. F01–F06 and the second F07 request use Shutdown(Send) followed by disposal.
+Для HEAD тело ответа всегда опускается, поэтому F04 и F06 дают корректные ответы. На новом соединении F07 начинает сначала. В F01–F06 и на втором запросе F07 сервер вызывает `Shutdown(Send)` и освобождает сокет.
 
-Run the matrix from the root as described in the README. To audit a saved series use `pwsh -File scripts/check-matrix.ps1 -Directory results/<directory> -Iterations 5`. Without arguments it checks the archived series. The script checks fixture lengths, counters, framing and termination without fixing a retry count.
+Матрицы запускаются из корня по [инструкции](../README.md). Для проверки T01–T12 используйте `pwsh -File scripts/check-matrix.ps1 -Directory results/<directory> -Iterations 5`. Для A–C — `pwsh -File scripts/check-research.ps1 -Directory results/<directory> -Iterations 5`. Без аргументов проверяются архивы. Скрипты сверяют длины, счётчики, границы сообщений и закрытие без требования конкретного числа повторов.
+
+В A поле `NormalizedSha256` описывает запрос после замены порта в Host. В B `Prefix` обрезает стандартный ответ `success200` до указанного числа байтов, `Reads` хранит возвращённые длины чтений за вызов. В C `Deduplicate` включает или отключает подавление повторного изменения, `Changes` и `Duplicates` учитываются независимо. [Семантика событий](../experiments/HTTP-RETRY-003/runtime-source-analysis.md).

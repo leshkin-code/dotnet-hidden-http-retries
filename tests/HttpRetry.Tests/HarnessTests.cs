@@ -9,6 +9,7 @@ using Xunit;
 
 namespace HttpRetry.Tests;
 
+[Collection("Process-wide HTTP events")]
 public class HarnessTests
 {
     const string Get = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n";

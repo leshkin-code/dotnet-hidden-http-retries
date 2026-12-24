@@ -23,12 +23,16 @@ public record Outcome(int? Status, Failure? Error);
 public sealed class Probe : IDisposable
 {
     readonly HttpClient client;
+    public System.Collections.Concurrent.ConcurrentQueue<int> Reads { get; } = new();
     public int Calls { get; private set; }
 
-    public Probe(TimeSpan timeout, TimeSpan? poolLifetime = null)
+    public Probe(TimeSpan timeout, TimeSpan? poolLifetime = null, bool observeReads = false)
     {
         client = new(new SocketsHttpHandler
         {
+            PlaintextStreamFilter = observeReads
+                ? (context, _) => ValueTask.FromResult<Stream>(new ReadObserver(context.PlaintextStream, Reads.Enqueue))
+                : null,
             UseProxy = false,
             AllowAutoRedirect = false,
             UseCookies = false,
@@ -40,7 +44,7 @@ public sealed class Probe : IDisposable
         { Timeout = timeout, MaxResponseContentBufferSize = 65536 };
     }
 
-    public async Task<Outcome> SendAsync(Uri address, string method, ContentMode content, bool explicitLength, CancellationToken token)
+    public async Task<Outcome> SendAsync(Uri address, string method, ContentMode content, bool explicitLength, CancellationToken token, bool operation = false)
     {
         if (address.Scheme != "http" || address.Host != "127.0.0.1" ||
             address.UserInfo != "" || address.PathAndQuery != "/" || address.Fragment != "")
@@ -57,6 +61,7 @@ public sealed class Probe : IDisposable
                 _ => throw new ArgumentOutOfRangeException(nameof(content))
             }
         };
+        if (operation) request.Headers.Add("X-Operation-Id", "synthetic-1");
         if (explicitLength)
         {
             if (request.Content == null) throw new ArgumentException("Explicit length requires content");
@@ -68,7 +73,7 @@ public sealed class Probe : IDisposable
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, token);
             return new((int)response.StatusCode, null);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or NotSupportedException or InvalidOperationException)
         {
             return new(null, Failure.From(ex));
         }

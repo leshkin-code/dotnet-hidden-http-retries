@@ -1,12 +1,14 @@
-# Hidden HTTP retries in .NET
+# Скрытые повторы HTTP-запросов в .NET
 
-How many complete HTTP/1.1 requests can a local server receive from a single buffered `HttpClient.SendAsync`? This educational repository contains the harness and evidence for a technical article.
+Сколько полных запросов получит сервер после одного `HttpClient.SendAsync` с буферизацией ответа? Репозиторий содержит учебный стенд и материалы исследования для технической статьи.
 
-On Windows x64 with .NET 10.0.16, closing before any response produced **four complete GETs** without content and **one** with empty content. A POST without content also arrived four times, even though its wire length was zero. These observations cover five fresh processes per condition. Runtime versions and failure timing can change the outcome. The internal retry decision remains open.
+На `Windows x64` с `.NET 10.0.16` при закрытии до начала ответа сервер получил **четыре GET** без объекта контента и **один** с пустым объектом. Для POST без контента и с пустым объектом длина на проводе была нулевой в обоих случаях. Доставок было четыре и одна соответственно. Каждый вариант проверен в пяти новых процессах. Версия runtime и момент отказа могут изменить результат.
 
-## Quick start
+[Как работает повтор](docs/retry-mechanism.md) · [Схема](docs/diagrams/retry-flow.md) · [Эксперименты A–C](experiments/HTTP-RETRY-003/README.md)
 
-Install a stable .NET 10 SDK. The runner uses only the base libraries. Restoring the xUnit test project needs NuGet packages or a populated cache. Experiments need no external network, credentials, elevated privileges or separate server.
+## Быстрый старт
+
+Установите стабильный SDK `.NET 10`. Стенд использует стандартные библиотеки. Для восстановления тестов `xUnit` нужны пакеты `NuGet` или заполненный кеш. Для самих экспериментов не нужны внешняя сеть, учётные данные, повышенные привилегии или отдельный сервер.
 
 ```sh
 dotnet restore
@@ -15,9 +17,10 @@ dotnet test -c Release --no-build
 dotnet format --verify-no-changes --no-restore
 dotnet run -c Release --no-build --project src/HttpRetry.Runner -- list
 dotnet run -c Release --no-build --project src/HttpRetry.Runner -- matrix --iterations 5
+dotnet run -c Release --no-build --project src/HttpRetry.Runner -- research --iterations 5
 ```
 
-For a single condition, run from the repository root.
+Отдельные условия можно проверить из корня репозитория.
 
 ```sh
 dotnet run --project src/HttpRetry.Runner -- run --method GET --content none --fault close-before-headers --iterations 5
@@ -26,12 +29,12 @@ dotnet run --project src/HttpRetry.Runner -- run --method PUT --content data --t
 dotnet run --project src/HttpRetry.Runner -- run --fault keep-alive-then-close --calls 2
 ```
 
-Use `--help` for names and ranges. Defaults are GET, no content, automatic framing, success200 and 5000 ms. `empty` creates a zero-byte ByteArrayContent and `data` sends four synthetic bytes. Explicit length sets the matching content header and requires content. Automatic mode lets the transport choose headers.
+Параметры и диапазоны выводит `--help`. По умолчанию используются GET, отсутствие контента, автоматическое определение длины, `success200` и 5000 мс. Вариант `empty` создаёт пустой `ByteArrayContent`, а `data` передаёт четыре синтетических байта. Явная длина требует объекта контента и совпадает с его размером. В автоматическом режиме заголовки выбирает транспорт.
 
-`matrix` runs T01–T12 sequentially in fresh child processes (default five trials per row). `run` defaults to one trial and repeats in the current process. Both accept 1–100 iterations and create a fresh listener and client per trial. Within a trial, `--calls` reuses that client (default two for keep-alive-then-close, one otherwise).
+Команда `matrix` запускает T01–T12, а `research` — A01–A14, B01–B09 и C01–C04. Каждый запуск проходит в новом дочернем процессе, по умолчанию пять запусков на строку. Команда `run` выполняет повторы в текущем процессе, по умолчанию один запуск. Допускается от 1 до 100 итераций. В каждой создаются новые сервер и клиент. Параметр `--calls` повторно использует клиент внутри итерации. По умолчанию вызовов два для `keep-alive-then-close` и один для остальных режимов.
 
-## Reading results
+## Как читать результаты
 
-The first line gives the output directory under `results/`. Each series creates a JSON file with `Environment`, `Scenario` and `Trials`. Read `Complete` for server-confirmed requests. Compare with `SendAsync`, `RequestStart`, `RequestHeadersStart`, `Tcp` and `Started`. Inspect `Events`, `Connections` and `Outcomes` for details. Exit 0 includes measured HTTP failures, 1 indicates an execution or input error and 2 flags suspect measurements or unsupported reset configuration.
+Первая строка содержит каталог внутри `results/`. Для каждой серии создаётся JSON с полями `Environment`, `Scenario` и `Trials`. Число полных запросов на сервере показывает `Complete`. Сопоставьте его с `SendAsync`, `RequestStart`, `RequestHeadersStart`, `Tcp` и `Started`. Подробности находятся в `Events`, `Connections` и `Outcomes`. Код выхода 0 допускает измеренные ошибки HTTP, 1 означает ошибку выполнения или ввода, 2 указывает на сомнительные измерения или недоступность настройки сброса.
 
-Only IPv4 loopback, plain HTTP/1.1 and limited fixed-length framing are supported. TCP flags are unverified. See [protocol](docs/protocol.md), [architecture](docs/architecture.md), [limitations](docs/limitations.md), [historical baseline](experiments/HTTP-RETRY-001/README.md) and [matrix results](experiments/HTTP-RETRY-002/README.md).
+Поддерживаются только `IPv4 loopback`, открытый `HTTP/1.1` и ограниченный фрейминг с известной длиной. Флаги TCP не проверяются. См. [протокол](docs/protocol.md), [архитектуру](docs/architecture.md), [ограничения](docs/limitations.md), [историческую серию](experiments/HTTP-RETRY-001/README.md) и [исходную матрицу](experiments/HTTP-RETRY-002/README.md).
