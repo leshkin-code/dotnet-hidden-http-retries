@@ -14,6 +14,10 @@ public record Scenario(string Id, string Method, ContentMode Content, Fault Faul
     int? Prefix = null, bool? Deduplicate = null, bool Fingerprint = false, ExpectPlan? Expect = null, ConnectionPlan? Session = null);
 public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observation[] Events, Connection[] Connections, int[]? Reads, int? Changes, int? Duplicates, ReadSample[]? ReadSamples, SessionResult? Session = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public object? Worker { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CaseId { get; init; }
     public int RequestStart => Events.Count(e => e.Name == "RequestStart");
     public int RequestHeadersStart => Events.Count(e => e.Name == "RequestHeadersStart");
     public int RequestHeadersStop => Events.Count(e => e.Name == "RequestHeadersStop");
@@ -126,8 +130,17 @@ public static partial class Program
     static async Task<JsonElement> Isolated(Scenario scenario, int iteration, CancellationToken token)
     {
         var info = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, UseShellExecute = false };
-        if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            info.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+        bool host = Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        if (IsComparison(scenario.Id))
+        {
+            info.Environment["HTTP_RETRY_EXPECTED"] = Environment.Version.ToString();
+            if (host)
+            {
+                info.ArgumentList.Add("--fx-version");
+                info.ArgumentList.Add(Environment.Version.ToString());
+            }
+        }
+        if (host) info.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
         info.ArgumentList.Add("worker");
         info.ArgumentList.Add(scenario.Id);
         info.ArgumentList.Add(iteration.ToString());
@@ -168,27 +181,35 @@ public static partial class Program
         {
             if (args is ["worker", var id, var index])
             {
-                Console.WriteLine(JsonSerializer.Serialize(await Measure(Matrix.Concat(ResearchCases()).Concat(ExpectCases).Concat(ConnectionCases).Concat(AbortiveCases()).Single(s => s.Id == id), int.Parse(index), stop.Token), Json));
+                await WriteWorker(id, int.Parse(index), stop.Token);
                 return 0;
             }
             if (args.Length == 0 || args[0] is "help" or "--help" or "list")
             {
+                Console.WriteLine("compare --runtime x.y.z [--iterations 5] [--case V01..V16]");
                 Console.WriteLine("abortive [--iterations 5] [--case ID] | connections [--iterations 5] [--case ID] | expect [--iterations 5] | research [--iterations 5] | matrix [--iterations 5] | run [--iterations 1] [--method GET|HEAD|POST|PUT|DELETE] [--content none|empty|data] [--length auto|explicit] [--timeout-ms 1..10000] [--calls 1..4] [--fault NAME]");
                 Console.WriteLine("Faults: " + string.Join(", ", Enum.GetValues<Fault>().Where(f => f is not (Fault.ExpectExchange or Fault.ConnectionSession)).Select(f => Label(f))));
-                foreach (var s in Matrix.Concat(ResearchCases()).Concat(ExpectCases).Concat(ConnectionCases).Concat(AbortiveCases())) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)} explicit={s.ExplicitLength} prefix={s.Prefix} deduplicate={s.Deduplicate} {s.Expect} {s.Session}");
+                foreach (var s in HistoricalCases().Concat(ComparisonCases())) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)} explicit={s.ExplicitLength} prefix={s.Prefix} deduplicate={s.Deduplicate} {s.Expect} {s.Session}");
                 return 0;
             }
-            bool matrix = args[0] is "matrix" or "research" or "expect" or "connections" or "abortive";
-            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected abortive, connections, run, expect, research or matrix and option/value pairs");
+            bool compare = args[0] == "compare";
+            bool matrix = compare || args[0] is "matrix" or "research" or "expect" or "connections" or "abortive";
+            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected compare, abortive, connections, run, expect, research or matrix and option/value pairs");
             var options = args.Skip(1).Chunk(2).ToDictionary(a => a[0], a => a[1]);
             string? selected = null;
-            if (args[0] is "connections" or "abortive") options.Remove("--case", out selected);
+            if (compare)
+            {
+                options.Remove("--runtime", out var expected);
+                VerifyRuntime(expected);
+            }
+            if (compare || args[0] is "connections" or "abortive") options.Remove("--case", out selected);
             if (options.Keys.Any(k => k != "--iterations" && (matrix || k is not ("--method" or "--content" or "--fault" or "--length" or "--timeout-ms" or "--calls"))))
                 throw new ArgumentException("Unknown option");
             int count = int.Parse(options.GetValueOrDefault("--iterations", matrix ? "5" : "1"));
             if (count is < 1 or > 100) throw new ArgumentException("Iterations must be 1..100");
             Scenario[] scenarios = args[0] switch
             {
+                "compare" => selected == null ? ComparisonCases().ToArray() : [ComparisonCases().Single(s => s.Id == selected)],
                 "abortive" => selected == null ? AbortiveCases().ToArray() : [AbortiveCases().Single(s => s.Id == selected)],
                 "connections" => selected == null ? ConnectionCases : [ConnectionCases.Single(s => s.Id == selected)],
                 "expect" => ExpectCases,
@@ -222,6 +243,9 @@ public static partial class Program
                 {
                     var t = matrix ? await Isolated(s, i, stop.Token) : JsonSerializer.SerializeToElement(await Measure(s, i, stop.Token), Json);
                     trials.Add(t);
+                    if (compare)
+                        failed |= t.GetProperty("Worker").GetRawText() != JsonSerializer.Serialize(Identity(), Json) ||
+                            t.GetProperty("CaseId").GetString() != s.Id || t.GetProperty("Iteration").GetInt32() != i;
                     int N(string key) => t.GetProperty(key).GetInt32();
                     var outcomes = t.GetProperty("Outcomes").EnumerateArray().Select(o => o.GetProperty("Status").ValueKind == JsonValueKind.Number ?
                         o.GetProperty("Status").ToString() : o.GetProperty("Error").GetProperty("Category").ToString()).ToArray();

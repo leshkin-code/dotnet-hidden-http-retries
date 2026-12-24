@@ -11,3 +11,7 @@
 ## Сеанс HTTP-RETRY-004B
 
 [ConnectionCases](../src/HttpRetry.Runner/ConnectionCases.cs) создаёт новый процесс на итерацию. Внутри процесса один Probe обслуживает прогрев и зачётный вызов. [ConnectionSession](../src/HttpRetry.FaultServer/ConnectionSession.cs) различает их по синтетическому X-Probe-Call. При закрытии в простое сервер сигнализирует о завершении Dispose до начала второго вызова. Сигнал не гарантирует доставку уведомления клиенту. [StreamTrace](../src/HttpRetry.Client/StreamTrace.cs) через PlaintextStreamFilter регистрирует операции потока без сохранения содержимого.
+
+## Сравнение версий
+
+[Comparison.cs](../src/HttpRetry.Runner/Comparison.cs) получает исходные планы через HistoricalCases и заменяет только Id. ResearchFramework выбирает TFM всей цепочки проектов. По умолчанию сохраняется net10.0. В режиме compare процесс сверяет --runtime и TFM, передаёт точную версию дочернему процессу и сравнивает его Worker со своими метаданными. Один TFM можно собрать без apphost и передать его DLL на обе платформы.

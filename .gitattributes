@@ -1,0 +1,2 @@
+scripts/compare.sh text eol=lf
+experiments/HTTP-RETRY-004C/protocol.md text eol=lf

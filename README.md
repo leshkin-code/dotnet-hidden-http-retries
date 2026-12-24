@@ -54,3 +54,15 @@ dotnet run -c Release --project src/HttpRetry.Runner -- abortive --iterations 5
 ```
 
 Скрипт по умолчанию проверяет архив. Для новых данных передайте каталог из вывода CLI через `-Directory`.
+
+## Сравнение версий .NET
+
+[HTTP-RETRY-004C](experiments/HTTP-RETRY-004C/README.md) охватывает 480 запусков на Windows x64 и в Docker Linux x64 с .NET 8, 9 и 10. Для .NET 11.0.0 изучены только исходники. [Матрица](experiments/HTTP-RETRY-004C/version-comparison.md) разделяет попытки отправки, доставку и изменения состояния.
+
+```powershell
+dotnet build src/HttpRetry.Runner -c Release -p:ResearchFramework=net10.0 -p:UseAppHost=false
+dotnet --fx-version 10.0.16 src/HttpRetry.Runner/bin/Release/net10.0/HttpRetry.Runner.dll compare --runtime 10.0.16 --case V04 --iterations 5
+./scripts/check-comparison.ps1 -ExpectedConfigurations 6
+```
+
+Последняя команда проверяет сохранённый архив. Для нового запуска укажите `-Directory` из вывода CLI и `-Case V04` вместо `-ExpectedConfigurations 6`. [Перенос на Linux](experiments/HTTP-RETRY-004C/platform-comparison.md).
