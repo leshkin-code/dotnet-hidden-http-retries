@@ -1,8 +1,10 @@
 namespace HttpRetry.Client;
 
 // Observe the return value of each actual stream read without retaining payloads.
-internal sealed class ReadObserver(Stream inner, Action<int> record) : Stream
+internal class ReadObserver(Stream inner, Action<int> record) : Stream
 {
+    protected Stream Inner => inner;
+    protected void Record(int bytes) => record(bytes);
     public override bool CanRead => inner.CanRead;
     public override bool CanWrite => inner.CanWrite;
     public override bool CanSeek => false;

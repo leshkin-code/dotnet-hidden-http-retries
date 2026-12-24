@@ -11,8 +11,8 @@ namespace HttpRetry.Runner;
 
 public record ExpectPlan(ExpectAction Action, int Bytes, bool Enabled, int TimeoutMs);
 public record Scenario(string Id, string Method, ContentMode Content, Fault Fault, bool ExplicitLength = false, int TimeoutMs = 5000, int Calls = 1,
-    int? Prefix = null, bool? Deduplicate = null, bool Fingerprint = false, ExpectPlan? Expect = null);
-public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observation[] Events, Connection[] Connections, int[]? Reads, int? Changes, int? Duplicates, ReadSample[]? ReadSamples)
+    int? Prefix = null, bool? Deduplicate = null, bool Fingerprint = false, ExpectPlan? Expect = null, ConnectionPlan? Session = null);
+public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observation[] Events, Connection[] Connections, int[]? Reads, int? Changes, int? Duplicates, ReadSample[]? ReadSamples, SessionResult? Session = null)
 {
     public int RequestStart => Events.Count(e => e.Name == "RequestStart");
     public int RequestHeadersStart => Events.Count(e => e.Name == "RequestHeadersStart");
@@ -21,14 +21,14 @@ public record Trial(int Iteration, int SendAsync, Outcome[] Outcomes, Observatio
     public int RequestContentStop => Events.Count(e => e.Name == "RequestContentStop");
     public int ResponseHeadersStart => Events.Count(e => e.Name == "ResponseHeadersStart");
     public int ResponseHeadersStop => Events.Count(e => e.Name == "ResponseHeadersStop");
-    public int HeaderBlocks => Connections.Sum(c => c.Exchange == null ? c.Requests.Count : c.Exchange.Headers == null ? 0 : 1);
-    public int BodyBytes => Connections.Sum(c => c.Exchange?.BodyBytes ?? c.Requests.Sum(r => r.ContentLength ?? 0));
+    public int HeaderBlocks => Connections.Sum(c => c.Session?.Receipts.Count ?? (c.Exchange == null ? c.Requests.Count : c.Exchange.Headers == null ? 0 : 1));
+    public int BodyBytes => Connections.Sum(c => c.Session?.Receipts.Sum(r => r.BodyBytes) ?? c.Exchange?.BodyBytes ?? c.Requests.Sum(r => r.ContentLength ?? 0));
     public int Tcp => Connections.Length;
     public int Started => Connections.Sum(c => c.StartedRequests);
     public int Complete => Connections.Sum(c => c.Requests.Count);
 }
 
-public static class Program
+public static partial class Program
 {
     static readonly Scenario[] Matrix = [
         new("T01","GET",ContentMode.None,Fault.Success200),
@@ -96,6 +96,7 @@ public static class Program
 
     public static async Task<Trial> Measure(Scenario scenario, int iteration, CancellationToken token)
     {
+        if (scenario.Session != null) return await MeasureSession(scenario, iteration, token);
         using var listener = new HttpEvents();
         var plan = scenario.Expect;
         ReadSample[]? samples = null;
@@ -149,7 +150,7 @@ public static class Program
         if (method is not ("GET" or "HEAD" or "POST" or "PUT" or "DELETE")) throw new ArgumentException("Invalid method");
         var content = Parse<ContentMode>(options.GetValueOrDefault("--content", "none"));
         var fault = Parse<Fault>(options.GetValueOrDefault("--fault", "success200"));
-        if (fault == Fault.ExpectExchange) throw new ArgumentException("Use the expect command");
+        if (fault is Fault.ExpectExchange or Fault.ConnectionSession) throw new ArgumentException("Use expect or connections");
         string length = options.GetValueOrDefault("--length", "auto");
         if (length is not ("auto" or "explicit") || (length == "explicit" && content == ContentMode.None))
             throw new ArgumentException("Use auto or explicit with empty/data");
@@ -167,25 +168,29 @@ public static class Program
         {
             if (args is ["worker", var id, var index])
             {
-                Console.WriteLine(JsonSerializer.Serialize(await Measure(Matrix.Concat(ResearchCases()).Concat(ExpectCases).Single(s => s.Id == id), int.Parse(index), stop.Token), Json));
+                Console.WriteLine(JsonSerializer.Serialize(await Measure(Matrix.Concat(ResearchCases()).Concat(ExpectCases).Concat(ConnectionCases).Concat(AbortiveCases()).Single(s => s.Id == id), int.Parse(index), stop.Token), Json));
                 return 0;
             }
             if (args.Length == 0 || args[0] is "help" or "--help" or "list")
             {
-                Console.WriteLine("expect [--iterations 5] | research [--iterations 5] | matrix [--iterations 5] | run [--iterations 1] [--method GET|HEAD|POST|PUT|DELETE] [--content none|empty|data] [--length auto|explicit] [--timeout-ms 1..10000] [--calls 1..4] [--fault NAME]");
-                Console.WriteLine("Faults: " + string.Join(", ", Enum.GetValues<Fault>().Where(f => f != Fault.ExpectExchange).Select(f => Label(f))));
-                foreach (var s in Matrix.Concat(ResearchCases()).Concat(ExpectCases)) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)} explicit={s.ExplicitLength} prefix={s.Prefix} deduplicate={s.Deduplicate} {s.Expect}");
+                Console.WriteLine("abortive [--iterations 5] [--case ID] | connections [--iterations 5] [--case ID] | expect [--iterations 5] | research [--iterations 5] | matrix [--iterations 5] | run [--iterations 1] [--method GET|HEAD|POST|PUT|DELETE] [--content none|empty|data] [--length auto|explicit] [--timeout-ms 1..10000] [--calls 1..4] [--fault NAME]");
+                Console.WriteLine("Faults: " + string.Join(", ", Enum.GetValues<Fault>().Where(f => f is not (Fault.ExpectExchange or Fault.ConnectionSession)).Select(f => Label(f))));
+                foreach (var s in Matrix.Concat(ResearchCases()).Concat(ExpectCases).Concat(ConnectionCases).Concat(AbortiveCases())) Console.WriteLine($"{s.Id} {s.Method} {Label(s.Content)} {Label(s.Fault)} explicit={s.ExplicitLength} prefix={s.Prefix} deduplicate={s.Deduplicate} {s.Expect} {s.Session}");
                 return 0;
             }
-            bool matrix = args[0] is "matrix" or "research" or "expect";
-            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected run, expect, research or matrix and option/value pairs");
+            bool matrix = args[0] is "matrix" or "research" or "expect" or "connections" or "abortive";
+            if ((!matrix && args[0] != "run") || args.Length % 2 == 0) throw new ArgumentException("Expected abortive, connections, run, expect, research or matrix and option/value pairs");
             var options = args.Skip(1).Chunk(2).ToDictionary(a => a[0], a => a[1]);
+            string? selected = null;
+            if (args[0] is "connections" or "abortive") options.Remove("--case", out selected);
             if (options.Keys.Any(k => k != "--iterations" && (matrix || k is not ("--method" or "--content" or "--fault" or "--length" or "--timeout-ms" or "--calls"))))
                 throw new ArgumentException("Unknown option");
             int count = int.Parse(options.GetValueOrDefault("--iterations", matrix ? "5" : "1"));
             if (count is < 1 or > 100) throw new ArgumentException("Iterations must be 1..100");
             Scenario[] scenarios = args[0] switch
             {
+                "abortive" => selected == null ? AbortiveCases().ToArray() : [AbortiveCases().Single(s => s.Id == selected)],
+                "connections" => selected == null ? ConnectionCases : [ConnectionCases.Single(s => s.Id == selected)],
                 "expect" => ExpectCases,
                 "research" => ResearchCases().ToArray(),
                 "matrix" => Matrix,
@@ -202,6 +207,7 @@ public static class Program
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 HttpVersion = "1.1",
                 StopwatchFrequency = Stopwatch.Frequency,
+                Configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
                 ProcessPerTrial = matrix
             };
             var folder = Path.Combine("results", Guid.NewGuid().ToString("N"));
@@ -224,7 +230,7 @@ public static class Program
                     failed |= N("SendAsync") != s.Calls || N("RequestStart") == 0 || N("Tcp") == 0 ||
                         ends.Any(x => x is "Deadline" or "Unsupported" or "Rejected" or "IoError" or "Pending") ||
                         (s.Expect != null && (N("HeaderBlocks") == 0 || N("HeaderBlocks") != N("Started") || N("RequestHeadersStart") == 0)) ||
-                        (s.Expect == null && s.Fault != Fault.ImmediateReset && (N("Complete") == 0 || N("RequestHeadersStart") == 0 || N("Started") != N("Complete"))) ||
+                        (s.Session == null && s.Expect == null && s.Fault != Fault.ImmediateReset && (N("Complete") == 0 || N("RequestHeadersStart") == 0 || N("Started") != N("Complete"))) ||
                         outcomes.Contains("Canceled");
                 }
                 using var file = new FileStream(Path.Combine(folder, s.Id + ".json"), FileMode.CreateNew);

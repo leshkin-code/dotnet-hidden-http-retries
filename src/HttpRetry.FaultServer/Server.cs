@@ -9,10 +9,10 @@ namespace HttpRetry.FaultServer;
 public enum Fault
 {
     Success200, Status503, CloseBeforeHeaders, CloseAfterHeaders, PartialHeaders,
-    CloseAfterBodyPart, KeepAliveThenClose, ImmediateReset, ExpectExchange
+    CloseAfterBodyPart, KeepAliveThenClose, ImmediateReset, ExpectExchange, ConnectionSession
 }
 
-public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close, string? OperationId = null, bool ExpectContinue = false);
+public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close, string? OperationId = null, bool ExpectContinue = false, string? CallId = null);
 
 public static class Parser
 {
@@ -27,7 +27,7 @@ public static class Parser
     }
 
     public static async Task<RequestInfo?> ReadHeadersAsync(Stream input, MemoryStream capture, CancellationToken token,
-        bool allowExpect = false, Action? started = null)
+        bool allowExpect = false, Action? started = null, bool allowCallId = false)
     {
         int start = checked((int)capture.Length);
         byte[] one = new byte[1];
@@ -54,7 +54,7 @@ public static class Parser
             throw new InvalidDataException("Unsupported request line");
 
         int? length = null;
-        string? operationId = null;
+        string? operationId = null, callId = null;
         bool host = false, close = false, expect = false;
         foreach (var line in lines.Skip(1))
         {
@@ -65,6 +65,10 @@ public static class Parser
             string value = line[(colon + 1)..].Trim(' ', '\t');
             switch (line[..colon].ToLowerInvariant())
             {
+                case "x-probe-call" when allowCallId:
+                    if (callId != null || value is not ("warmup" or "measured")) throw new InvalidDataException("Invalid call ID");
+                    callId = value;
+                    break;
                 case "x-operation-id":
                     if (operationId != null || value != "synthetic-1") throw new InvalidDataException("Invalid synthetic ID");
                     operationId = value;
@@ -93,7 +97,7 @@ public static class Parser
             }
         }
         if (!host) throw new InvalidDataException("Missing Host");
-        return new(parts[0], length, null, size, close, operationId, expect);
+        return new(parts[0], length, null, size, close, operationId, expect, callId);
     }
 
     internal static async Task<int> ReadBodyAsync(Stream input, MemoryStream capture, int length, CancellationToken token, Action<int>? onRead = null)
@@ -116,6 +120,7 @@ public static class Parser
 public sealed class Connection(int id)
 {
     public int Id => id;
+    public SessionLog? Session { get; internal set; }
     public ExpectExchange? Exchange { get; internal set; }
     internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     [JsonIgnore] public MemoryStream Received { get; } = new();
@@ -139,15 +144,18 @@ public sealed class Server : IAsyncDisposable
     public ConcurrentQueue<Connection> Connections { get; } = new();
     public Uri Address { get; }
 
+    public ConnectionSession? Session { get; }
     readonly ExpectAction? exchange;
     readonly int? prefix;
     readonly bool fingerprint;
     public OperationCounter? Operations { get; }
 
-    public Server(Fault fault, TimeSpan? deadline = null, int? prefix = null, bool? deduplicate = null, bool fingerprint = false, ExpectAction? exchange = null)
+    public Server(Fault fault, TimeSpan? deadline = null, int? prefix = null, bool? deduplicate = null, bool fingerprint = false, ExpectAction? exchange = null, ConnectionPlan? session = null)
     {
         if (exchange.HasValue != (fault == Fault.ExpectExchange))
             throw new ArgumentException("ExpectExchange requires an explicit action", nameof(exchange));
+        if ((session != null) != (fault == Fault.ConnectionSession)) throw new ArgumentException("Session plan required");
+        if (session != null) Session = new ConnectionSession(session);
         this.exchange = exchange;
         this.fault = fault;
         this.prefix = prefix;
@@ -168,6 +176,11 @@ public sealed class Server : IAsyncDisposable
             {
                 var socket = await listener.AcceptTcpClientAsync(stop.Token);
                 var log = new Connection(handlers.Count + 1);
+                if (Session != null)
+                {
+                    log.Session = new SessionLog();
+                    log.Session.Mark("Accept");
+                }
                 Connections.Enqueue(log);
                 handlers.Add(ServeAsync(socket, log));
             }
@@ -184,6 +197,11 @@ public sealed class Server : IAsyncDisposable
         timeout.CancelAfter(deadline);
         try
         {
+            if (Session != null)
+            {
+                await Session.ServeAsync(client, log, timeout.Token);
+                return;
+            }
             if (exchange is ExpectAction action)
             {
                 log.Exchange = new ExpectExchange();
@@ -254,10 +272,19 @@ public sealed class Server : IAsyncDisposable
         }
         catch (OperationCanceledException) { log.End = stop.IsCancellationRequested ? "Stopped" : "Deadline"; }
         catch (InvalidDataException) { log.End = "Rejected"; }
-        catch (Exception ex) when (ex is IOException or SocketException) { log.End = "IoError"; }
+        catch (Exception ex) when (ex is IOException or SocketException)
+        {
+            log.End = "IoError";
+            if (log.Session != null) log.Session.SocketErrorCode = ((ex as SocketException) ?? ex.InnerException as SocketException)?.SocketErrorCode.ToString();
+        }
         finally
         {
             log.Exchange?.Mark(log.End);
+            if (Session != null)
+            {
+                client.Dispose();
+                Session.Disposed(log);
+            }
             log.Finished.TrySetResult();
         }
     }

@@ -6,6 +6,7 @@ namespace HttpRetry.Client;
 public enum ContentMode { None, Empty, Data }
 public record Failure(string Type, string Category, Failure[] Inner)
 {
+    public string? SocketErrorCode => Type == typeof(SocketException).FullName ? Category : null;
     public static Failure From(Exception ex) => new(ex.GetType().FullName!, ex switch
     {
         HttpRequestException http => http.HttpRequestError.ToString(),
@@ -36,11 +37,13 @@ public sealed class Probe : IDisposable
 
     public int Calls { get; private set; }
 
-    public Probe(TimeSpan timeout, TimeSpan? poolLifetime = null, bool observeReads = false, int? expectTimeoutMs = null)
+    public Probe(TimeSpan timeout, TimeSpan? poolLifetime = null, bool observeReads = false, int? expectTimeoutMs = null, StreamTrace? trace = null)
     {
         var handler = new SocketsHttpHandler
         {
-            PlaintextStreamFilter = observeReads
+            PlaintextStreamFilter = trace != null
+                ? (context, _) => ValueTask.FromResult(trace.Wrap(context.PlaintextStream, RecordRead))
+                : observeReads
                 ? (context, _) => ValueTask.FromResult<Stream>(new ReadObserver(context.PlaintextStream, RecordRead))
                 : null,
             UseProxy = false,
@@ -56,7 +59,7 @@ public sealed class Probe : IDisposable
         { Timeout = timeout, MaxResponseContentBufferSize = 65536 };
     }
 
-    public async Task<Outcome> SendAsync(Uri address, string method, ContentMode content, bool explicitLength, CancellationToken token, bool operation = false, bool expect = false, int? dataBytes = null)
+    public async Task<Outcome> SendAsync(Uri address, string method, ContentMode content, bool explicitLength, CancellationToken token, bool operation = false, bool expect = false, int? dataBytes = null, string? callId = null)
     {
         if (address.Scheme != "http" || address.Host != "127.0.0.1" ||
             address.UserInfo != "" || address.PathAndQuery != "/" || address.Fragment != "")
@@ -74,6 +77,11 @@ public sealed class Probe : IDisposable
                 _ => throw new ArgumentOutOfRangeException(nameof(content))
             }
         };
+        if (callId != null)
+        {
+            if (callId is not ("warmup" or "measured")) throw new ArgumentException("Invalid call ID");
+            request.Headers.Add("X-Probe-Call", callId);
+        }
         if (expect) request.Headers.ExpectContinue = true;
         if (operation) request.Headers.Add("X-Operation-Id", "synthetic-1");
         if (explicitLength)

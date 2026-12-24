@@ -41,3 +41,16 @@ dotnet run --project src/HttpRetry.Runner -- run --fault keep-alive-then-close -
 Первая строка содержит каталог внутри `results/`. Для каждой серии создаётся JSON с полями `Environment`, `Scenario` и `Trials`. Число полных запросов на сервере показывает `Complete`. Сопоставьте его с `SendAsync`, `RequestStart`, `RequestHeadersStart`, `Tcp` и `Started`. В серии E сравните `HeaderBlocks`, `Complete` и `BodyBytes`. Архив проверяет `pwsh -File scripts/check-expect.ps1`. Подробности находятся в `Events`, `Connections` и `Outcomes`. Код выхода 0 допускает измеренные ошибки HTTP, 1 означает ошибку выполнения или ввода, 2 указывает на сомнительные измерения или недоступность настройки сброса.
 
 Поддерживаются только `IPv4 loopback`, открытый `HTTP/1.1` и ограниченный фрейминг с известной длиной. Флаги TCP не проверяются. См. [протокол](docs/protocol.md), [архитектуру](docs/architecture.md), [ограничения](docs/limitations.md), [историческую серию](experiments/HTTP-RETRY-001/README.md) и [исходную матрицу](experiments/HTTP-RETRY-002/README.md).
+
+## Соединения и повторы
+
+В [HTTP-RETRY-004B](experiments/HTTP-RETRY-004B/README.md) сравниваются новый и прогретый пул HTTP/1.1. В P09 клиент заменил закрытое соединение до отправки заголовков. Сервер получил один зачётный GET. В P06 сервер прочитал этот GET на прогретом соединении и ещё трижды на новых. Оба результата воспроизвелись в пяти процессах на .NET 10.0.16 под Windows.
+
+```powershell
+dotnet run -c Release --project src/HttpRetry.Runner -- connections --iterations 5
+dotnet run -c Release --project src/HttpRetry.Runner -- abortive --iterations 5
+./scripts/check-connections.ps1
+./scripts/check-connections.ps1 -Directory experiments/HTTP-RETRY-004B/supplemental -Abortive
+```
+
+Скрипт по умолчанию проверяет архив. Для новых данных передайте каталог из вывода CLI через `-Directory`.
