@@ -9,16 +9,25 @@ namespace HttpRetry.FaultServer;
 public enum Fault
 {
     Success200, Status503, CloseBeforeHeaders, CloseAfterHeaders, PartialHeaders,
-    CloseAfterBodyPart, KeepAliveThenClose, ImmediateReset
+    CloseAfterBodyPart, KeepAliveThenClose, ImmediateReset, ExpectExchange
 }
 
-public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close, string? OperationId = null);
+public record RequestInfo(string Method, int? ContentLength, string? TransferEncoding, int HeaderBytes, bool Close, string? OperationId = null, bool ExpectContinue = false);
 
 public static class Parser
 {
     const int MaxHeaders = 8192, MaxBody = 65536;
 
     public static async Task<RequestInfo?> ReadAsync(Stream input, MemoryStream capture, CancellationToken token)
+    {
+        var headers = await ReadHeadersAsync(input, capture, token);
+        if (headers != null && await ReadBodyAsync(input, capture, headers.ContentLength ?? 0, token) != headers.ContentLength.GetValueOrDefault())
+            throw new EndOfStreamException();
+        return headers;
+    }
+
+    public static async Task<RequestInfo?> ReadHeadersAsync(Stream input, MemoryStream capture, CancellationToken token,
+        bool allowExpect = false, Action? started = null)
     {
         int start = checked((int)capture.Length);
         byte[] one = new byte[1];
@@ -31,6 +40,7 @@ public static class Parser
                 if (capture.Length == start) return null;
                 throw new EndOfStreamException();
             }
+            if (capture.Length == start) started?.Invoke();
             capture.WriteByte(one[0]);
             if (one[0] > 126) throw new InvalidDataException("ASCII required");
             tail = (tail << 8) | one[0];
@@ -45,7 +55,7 @@ public static class Parser
 
         int? length = null;
         string? operationId = null;
-        bool host = false, close = false;
+        bool host = false, close = false, expect = false;
         foreach (var line in lines.Skip(1))
         {
             int colon = line.IndexOf(':');
@@ -63,8 +73,12 @@ public static class Parser
                     if (host || value.Length == 0) throw new InvalidDataException("Invalid Host");
                     host = true;
                     break;
-                case "transfer-encoding":
                 case "expect":
+                    if (!allowExpect || expect || !value.Equals("100-continue", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Unsupported Expect");
+                    expect = true;
+                    break;
+                case "transfer-encoding":
                 case "upgrade":
                     throw new InvalidDataException("Unsupported framing or handshake");
                 case "connection":
@@ -79,21 +93,31 @@ public static class Parser
             }
         }
         if (!host) throw new InvalidDataException("Missing Host");
-        byte[] body = new byte[length ?? 0];
-        for (int offset = 0; offset < body.Length;)
+        return new(parts[0], length, null, size, close, operationId, expect);
+    }
+
+    internal static async Task<int> ReadBodyAsync(Stream input, MemoryStream capture, int length, CancellationToken token, Action<int>? onRead = null)
+    {
+        if (length is < 0 or > MaxBody) throw new InvalidDataException("Body limit");
+        byte[] body = new byte[length];
+        int offset = 0;
+        while (offset < length)
         {
             int n = await input.ReadAsync(body.AsMemory(offset), token);
-            if (n == 0) throw new EndOfStreamException();
+            if (n == 0) break;
             capture.Write(body, offset, n);
+            onRead?.Invoke(n);
             offset += n;
         }
-        return new(parts[0], length, null, size, close, operationId);
+        return offset;
     }
 }
 
 public sealed class Connection(int id)
 {
     public int Id => id;
+    public ExpectExchange? Exchange { get; internal set; }
+    internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     [JsonIgnore] public MemoryStream Received { get; } = new();
     [JsonIgnore] public MemoryStream Sent { get; } = new();
     public OperationResult? Operation { get; internal set; }
@@ -115,12 +139,16 @@ public sealed class Server : IAsyncDisposable
     public ConcurrentQueue<Connection> Connections { get; } = new();
     public Uri Address { get; }
 
+    readonly ExpectAction? exchange;
     readonly int? prefix;
     readonly bool fingerprint;
     public OperationCounter? Operations { get; }
 
-    public Server(Fault fault, TimeSpan? deadline = null, int? prefix = null, bool? deduplicate = null, bool fingerprint = false)
+    public Server(Fault fault, TimeSpan? deadline = null, int? prefix = null, bool? deduplicate = null, bool fingerprint = false, ExpectAction? exchange = null)
     {
+        if (exchange.HasValue != (fault == Fault.ExpectExchange))
+            throw new ArgumentException("ExpectExchange requires an explicit action", nameof(exchange));
+        this.exchange = exchange;
         this.fault = fault;
         this.prefix = prefix;
         this.fingerprint = fingerprint;
@@ -156,6 +184,12 @@ public sealed class Server : IAsyncDisposable
         timeout.CancelAfter(deadline);
         try
         {
+            if (exchange is ExpectAction action)
+            {
+                log.Exchange = new ExpectExchange();
+                await log.Exchange.RunAsync(client, log, action, timeout.Token);
+                return;
+            }
             if (fault == Fault.ImmediateReset)
             {
                 try
@@ -221,7 +255,16 @@ public sealed class Server : IAsyncDisposable
         catch (OperationCanceledException) { log.End = stop.IsCancellationRequested ? "Stopped" : "Deadline"; }
         catch (InvalidDataException) { log.End = "Rejected"; }
         catch (Exception ex) when (ex is IOException or SocketException) { log.End = "IoError"; }
+        finally
+        {
+            log.Exchange?.Mark(log.End);
+            log.Finished.TrySetResult();
+        }
     }
+
+    // An early final response can complete SendAsync before the server observes the body or EOF.
+    public Task WaitForExchangesAsync(CancellationToken token) =>
+        Task.WhenAll(Connections.Select(c => c.Finished.Task)).WaitAsync(token);
 
     public async ValueTask DisposeAsync()
     {

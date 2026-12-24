@@ -3,7 +3,7 @@ using System.Diagnostics.Tracing;
 
 namespace HttpRetry.Diagnostics;
 
-public record Observation(string Name, long? ConnectionId, int? StatusCode, long? ContentLength);
+public record Observation(string Name, long? ConnectionId, int? StatusCode, long? ContentLength, long Tick);
 
 public sealed class HttpEvents : EventListener
 {
@@ -18,6 +18,6 @@ public sealed class HttpEvents : EventListener
     protected override void OnEventWritten(EventWrittenEventArgs e)
     {
         object? Field(string key) => e.PayloadNames?.IndexOf(key) is int i && i >= 0 ? e.Payload?[i] : null;
-        events.Enqueue(new(e.EventName ?? "Unknown", Field("connectionId") as long?, Field("statusCode") as int?, Field("contentLength") as long?));
+        events.Enqueue(new(e.EventName ?? "Unknown", Field("connectionId") as long?, Field("statusCode") as int?, Field("contentLength") as long?, System.Diagnostics.Stopwatch.GetTimestamp()));
     }
 }
