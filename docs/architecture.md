@@ -14,4 +14,4 @@
 
 ## Сравнение версий
 
-[Comparison.cs](../src/HttpRetry.Runner/Comparison.cs) получает исходные планы через HistoricalCases и заменяет только Id. ResearchFramework выбирает TFM всей цепочки проектов. По умолчанию сохраняется net10.0. В режиме compare процесс сверяет --runtime и TFM, передаёт точную версию дочернему процессу и сравнивает его Worker со своими метаданными. Один TFM можно собрать без apphost и передать его DLL на обе платформы.
+[Comparison.cs](../src/HttpRetry.Runner/Comparison.cs) получает исходные планы через HistoricalCases и заменяет только Id. ResearchFramework выбирает TFM всей цепочки проектов. По умолчанию сохраняется net10.0. Для net11.0 используйте [профиль SDK 11](../scripts/net11/global.json) и [инструкции](../experiments/HTTP-RETRY-006/reproduction.md). В режиме compare процесс сверяет --runtime и TFM, передаёт точную версию дочернему процессу и сравнивает его Worker со своими метаданными. Один TFM можно собрать без apphost и передать его DLL на обе платформы.

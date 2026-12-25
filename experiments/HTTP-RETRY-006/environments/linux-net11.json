@@ -1,0 +1,15 @@
+{
+  "Runtime": "11.0.0",
+  "Framework": ".NETCoreApp,Version=v11.0",
+  "OS": "Ubuntu 24.04.5 LTS",
+  "Architecture": "X64",
+  "HttpAssembly": "11.0.0.0",
+  "HttpFile": "11.0.26.53018",
+  "HttpInformational": "11.0.0+297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+  "HttpSha256": "5E0627CFB54D4DEB881629D881F258AA0B03A2BF402F75C9B94CD1523777137A",
+  "RunnerSha256": "D3AE7539F8AF4FB59540E7EA153DFA168868823E30E30E0B5FE1DE345E3ECBC3",
+  "Configuration": "Release",
+  "BuildSdk": "11.0.100",
+  "HttpVersion": "1.1",
+  "StopwatchFrequency": 1000000000
+}

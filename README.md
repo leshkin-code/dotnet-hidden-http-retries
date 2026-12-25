@@ -1,8 +1,24 @@
 # Скрытые повторы HTTP-запросов в .NET
 
+[Итоговый отчёт](HTTP-RETRY-006-FINAL.md) · [История dotnet/runtime#86714](experiments/HTTP-RETRY-UPSTREAM-001/upstream-research.md) · [Планы статей](docs/publications/README.md) · [Дальнейшие исследования](docs/future-research.md)
+
 [Итоги исследования](docs/research-summary.md) · [Реестр доказательств](docs/evidence-index.md) · [Практическая диагностика](docs/diagnostics-guide.md) · [Идемпотентность](docs/idempotency-guide.md) · [Материалы для статей](docs/publications/README.md)
 
-В исследовании 1025 запусков. В репозитории есть первичные данные 945 запусков, ещё 80 описаны в историческом отчёте. [Таблицы](docs/publications/evidence-tables.md) разделяют вызовы, попытки, доставки и изменения состояния. Исследованные сборки .NET 8–10 работали под Windows и в контейнерах Docker Linux. Для 11.0.0 изучены только исходники.
+В исследовании 1185 запусков. В репозитории есть первичные данные 1105 запусков, ещё 80 описаны в историческом отчёте. [Таблицы](docs/publications/evidence-tables.md) разделяют вызовы, попытки, доставки и изменения состояния. Исследованные сборки .NET 8–11 работали под Windows и в контейнерах Docker Linux. В [серии 006](experiments/HTTP-RETRY-006/README.md) один POST без объекта HttpContent дал четыре полные доставки, с пустым объектом — одну. [Standalone reproduction in English](experiments/HTTP-RETRY-UPSTREAM-001/repro/README.md).
+
+## Профиль .NET 11
+
+Основной профиль остаётся на .NET 10. Для сборки всего решения и пяти примеров с установленным SDK 11 из корня используйте PowerShell 7.
+
+```powershell
+Push-Location scripts/net11
+try {
+    dotnet build ../../HttpRetry.slnx -c Release -p:ResearchFramework=net11.0 -p:UseAppHost=false
+} finally { Pop-Location }
+./scripts/check-examples.ps1 -Framework net11.0 -Runtime 11.0.0
+```
+
+Для точной серии нужен runtime 11.0.0. [Команды для Windows и Docker](experiments/HTTP-RETRY-006/reproduction.md). В 005 и более ранних отчётах статус .NET 11 указан на момент соответствующего исследования.
 
 ## Начать с небольшого примера
 
@@ -77,7 +93,7 @@ dotnet run -c Release --project src/HttpRetry.Runner -- abortive --iterations 5
 
 ## Сравнение версий .NET
 
-[HTTP-RETRY-004C](experiments/HTTP-RETRY-004C/README.md) охватывает 480 запусков на Windows x64 и в Docker Linux x64 с .NET 8, 9 и 10. Для .NET 11.0.0 изучены только исходники. [Матрица](experiments/HTTP-RETRY-004C/version-comparison.md) разделяет попытки отправки, доставку и изменения состояния.
+[HTTP-RETRY-004C](experiments/HTTP-RETRY-004C/README.md) охватывает 480 запусков на Windows x64 и в Docker Linux x64 с .NET 8, 9 и 10. [HTTP-RETRY-006](experiments/HTTP-RETRY-006/README.md) добавляет 160 запусков на .NET 11.0.0. [Общая матрица](experiments/HTTP-RETRY-006/comparison.md) содержит 640 наблюдений по 16 сценариям. [Матрица](experiments/HTTP-RETRY-004C/version-comparison.md) разделяет попытки отправки, доставку и изменения состояния.
 
 ```powershell
 dotnet build src/HttpRetry.Runner -c Release -p:ResearchFramework=net10.0 -p:UseAppHost=false
@@ -85,4 +101,4 @@ dotnet --fx-version 10.0.16 src/HttpRetry.Runner/bin/Release/net10.0/HttpRetry.R
 ./scripts/check-comparison.ps1 -ExpectedConfigurations 6
 ```
 
-Последняя команда проверяет сохранённый архив. Для нового запуска укажите `-Directory` из вывода CLI и `-Case V04` вместо `-ExpectedConfigurations 6`. [Перенос на Linux](experiments/HTTP-RETRY-004C/platform-comparison.md).
+Последняя команда проверяет архив 004C. Для сверки 004C и 006 выполните `pwsh -File scripts/check-006.ps1`. Для нового запуска укажите `-Directory` из вывода CLI и `-Case V04` вместо `-ExpectedConfigurations 6`. [Перенос на Linux](experiments/HTTP-RETRY-004C/platform-comparison.md).

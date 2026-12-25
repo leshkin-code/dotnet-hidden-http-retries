@@ -14,4 +14,4 @@
 
 ## Переносимость результатов
 
-[004C](../experiments/HTTP-RETRY-004C/platform-comparison.md) охватывает Docker Linux и Windows. Только для 10.0.16 совпадает точная версия на обеих ОС. Для 11.0.0 изучен код, измерений нет. Поведение нативной Linux Mint не проверялось.
+[004C](../experiments/HTTP-RETRY-004C/platform-comparison.md) охватывает Docker Linux и Windows. С учётом [006](../experiments/HTTP-RETRY-006/README.md) точная версия совпадает в парах 10.0.16 и 11.0.0. Испытана одна сборка семейства 11. Поведение нативной Linux Mint не проверялось.

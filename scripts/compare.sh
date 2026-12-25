@@ -10,7 +10,7 @@ project="$PWD/src/HttpRetry.Runner"
 mkdir -p results
 cache="$PWD/results"
 build_dir="$PWD"
-# Select the installed SDK outside global.json for .NET 11.
-if [[ $tfm == net11.0 ]]; then build_dir=/; fi
+# Select the .NET 11 SDK profile without changing the default .NET 10 build.
+if [[ $tfm == net11.0 ]]; then build_dir="$PWD/scripts/net11"; fi
 (cd "$build_dir" && dotnet build "$project" -c Release -p:ResearchFramework="$tfm" -p:UseAppHost=false -p:NuGetAudit=false -p:RestoreSources="$cache")
 dotnet --fx-version "$version" "$project/bin/Release/$tfm/HttpRetry.Runner.dll" compare --runtime "$version" "$@"

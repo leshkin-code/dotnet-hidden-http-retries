@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=Join-Path $PSScriptRoot '../experiments'
 $tables=Get-Content "$PSScriptRoot/../docs/publications/evidence-tables.md"
-$totals=foreach($stage in '002','003','004A','004B','004B-X','004C'){
+$totals=foreach($stage in '002','003','004A','004B','004B-X','004C','006'){
     $sub=if($stage -eq '004B-X'){'004B/supplemental'}else{"$stage/raw"}
     $all=foreach($f in Get-ChildItem "$root/HTTP-RETRY-$sub" -Recurse -Filter *.json){
         $s=Get-Content $f -Raw|ConvertFrom-Json
@@ -29,10 +29,10 @@ foreach ($key in $totals[0].PSObject.Properties.Name | Select-Object -Skip 1) {
     $sumRow += ($totals | Where-Object { $_.$key -ne '—' } | Measure-Object -Property $key -Sum).Sum
 }
 Confirm-Row $sumRow
-$rows=Import-Csv "$root/HTTP-RETRY-004C/summary.csv"
-if ($rows.Count -ne 480 -or ($rows | Group-Object Id).Count -ne 16) { throw 'Unexpected CSV coverage' }
+$rows=Import-Csv "$root/HTTP-RETRY-004C/summary.csv","$root/HTTP-RETRY-006/summary.csv"
+if ($rows.Count -ne 640 -or ($rows | Group-Object Id).Count -ne 16) { throw 'Unexpected CSV coverage' }
 foreach ($g in $rows | Group-Object Id) {
-    if ($g.Count -ne 30) { throw $g.Name }
+    if ($g.Count -ne 40) { throw $g.Name }
     foreach ($r in $g.Group) {
         Confirm-Row @($r.Id,$r.Attempts,$r.Blocks,$r.Complete,$r.Tcp,$r.Bytes,$r.Outcome,$r.Socket,$r.Changes,$r.Duplicates)
     }
