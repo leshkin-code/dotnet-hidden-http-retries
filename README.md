@@ -1,6 +1,26 @@
 # Скрытые повторы HTTP-запросов в .NET
 
-Сколько полных запросов получит сервер после одного `HttpClient.SendAsync` с буферизацией ответа? Репозиторий содержит учебный стенд и материалы исследования для технической статьи.
+[Итоги исследования](docs/research-summary.md) · [Реестр доказательств](docs/evidence-index.md) · [Практическая диагностика](docs/diagnostics-guide.md) · [Идемпотентность](docs/idempotency-guide.md) · [Материалы для статей](docs/publications/README.md)
+
+В исследовании 1025 запусков. В репозитории есть первичные данные 945 запусков, ещё 80 описаны в историческом отчёте. [Таблицы](docs/publications/evidence-tables.md) разделяют вызовы, попытки, доставки и изменения состояния. Исследованные сборки .NET 8–10 работали под Windows и в контейнерах Docker Linux. Для 11.0.0 изучены только исходники.
+
+## Начать с небольшого примера
+
+Из корня с SDK .NET 10 выполните `dotnet run -c Release --project examples/01-hidden-retries`. Клиент вызывает SendAsync один раз. Сравните calls, tcp и complete. Ошибка ResponseEnded при специально оборванном ответе ожидаема.
+
+1. [Один GET и повторные доставки](examples/01-hidden-retries/README.md)
+2. [POST с null и пустым контентом](examples/02-null-vs-empty-content/README.md)
+3. [EventListener и счётчик сервера](examples/03-observing-http-events/README.md)
+4. [Ожидание 100 Continue](examples/04-expect-continue/README.md)
+5. [Сохранённый результат операции](examples/05-operation-deduplication/README.md)
+
+Первые четыре проекта используют только локальный FaultServer. Для пятого нужен ASP.NET Core 10 из SDK. Он запускает отдельный учебный сервер. После сборки решения запустите `pwsh -File scripts/check-examples.ps1`. Для проверки архивных таблиц достаточно `pwsh -File scripts/check-publication-tables.ps1`.
+
+[Уровни повторов](docs/retry-layers.md) · [Настройки клиента](docs/retry-control.md) · [Заблуждения](docs/myths-and-facts.md) · [Проверка перед открытием](docs/publication-checklist.md) · [MIT](LICENSE) · [Уведомление для фрагментов .NET](docs/dotnet-runtime-LICENSE.txt)
+
+## Что наблюдалось
+
+Сколько полных запросов получит сервер после одного `HttpClient.SendAsync` с буферизацией ответа? Репозиторий содержит учебный стенд и материалы исследования для серии технических статей.
 
 На `Windows x64` с `.NET 10.0.16` при закрытии до начала ответа сервер получил **четыре GET** без объекта контента и **один** с пустым объектом. Для POST без контента и с пустым объектом длина на проводе была нулевой в обоих случаях. Доставок было четыре и одна соответственно. Каждый вариант проверен в пяти новых процессах. Версия runtime и момент отказа могут изменить результат.
 
