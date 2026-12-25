@@ -1,0 +1,373 @@
+{
+  "Environment": {
+    "BuildSdk": "10.0.405",
+    "Runtime": ".NET 10.0.16",
+    "HttpAssembly": "10.0.0.0",
+    "HttpFile": "10.0.1626.57010",
+    "HttpInformational": "10.0.16+70751fcf866e05a69b085a8d9e233b5da81aef80",
+    "OS": "Microsoft Windows 10.0.26300",
+    "Architecture": "X64",
+    "HttpVersion": "1.1",
+    "StopwatchFrequency": 10000000,
+    "ProcessPerTrial": true
+  },
+  "HttpDllSha256": "4F69C7ADE1F2CB25F4058D303F45113FD43A5C3CCECAE272AC82B7C05B390F6A",
+  "RuntimeCommit": "e90aefe1c96f1632dd6892fb72fc179ef60d64a6",
+  "Manifest": "https://github.com/dotnet/dotnet/blob/70751fcf866e05a69b085a8d9e233b5da81aef80/src/source-manifest.json#L82-L86",
+  "Configuration": "Release",
+  "LocalDate": "2026-12-24",
+  "Command": "dotnet run -c Release --no-build --project src/HttpRetry.Runner -- expect --iterations 5",
+  "ProcessDeadlineMs": 20000,
+  "ConnectionDeadlineMs": 10000,
+  "Address": "127.0.0.1",
+  "VersionPolicy": "RequestVersionExact",
+  "Completion": "ResponseContentRead",
+  "UseProxy": false,
+  "AllowAutoRedirect": false,
+  "UseCookies": false,
+  "MaxConnectionsPerServer": 1,
+  "Scenarios": [
+    {
+      "Id": "E01",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ReadClose",
+        "Bytes": 4,
+        "Enabled": false,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E02",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "HeadersClose",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E03",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ContinueClose",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E04",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ContinuePartial",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E05",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ReadClose",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 1000
+      }
+    },
+    {
+      "Id": "E06",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final200",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E07",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final417",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E08",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final503",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E09",
+      "Method": "POST",
+      "Content": "Empty",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "HeadersClose",
+        "Bytes": 0,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E10",
+      "Method": "POST",
+      "Content": "Empty",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ReadClose",
+        "Bytes": 0,
+        "Enabled": false,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E11",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Fragment",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E12",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ContinueSuccess",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E13",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "ReadClose",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E14",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final417",
+        "Bytes": 1024,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E15",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final417",
+        "Bytes": 1025,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E16",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final503",
+        "Bytes": 1025,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E17",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "RetrySuccess",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E18",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "StatusOnly",
+        "Bytes": 4,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    },
+    {
+      "Id": "E19",
+      "Method": "POST",
+      "Content": "Data",
+      "Fault": "ExpectExchange",
+      "ExplicitLength": false,
+      "TimeoutMs": 5000,
+      "Calls": 1,
+      "Prefix": null,
+      "Deduplicate": null,
+      "Fingerprint": false,
+      "Expect": {
+        "Action": "Final200",
+        "Bytes": 1025,
+        "Enabled": true,
+        "TimeoutMs": 2500
+      }
+    }
+  ]
+}

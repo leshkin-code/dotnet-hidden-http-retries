@@ -1,0 +1,14 @@
+<Solution>
+  <Project Path="src/HttpRetry.FaultServer/HttpRetry.FaultServer.csproj" />
+  <Project Path="src/HttpRetry.Diagnostics/HttpRetry.Diagnostics.csproj" />
+  <Project Path="src/HttpRetry.Client/HttpRetry.Client.csproj" />
+  <Project Path="src/HttpRetry.Runner/HttpRetry.Runner.csproj" />
+  <Project Path="tests/HttpRetry.Tests/HttpRetry.Tests.csproj" />
+  <Folder Name="/examples/">
+    <Project Path="examples/01-hidden-retries/Example01.csproj" />
+    <Project Path="examples/02-null-vs-empty-content/Example02.csproj" />
+    <Project Path="examples/03-observing-http-events/Example03.csproj" />
+    <Project Path="examples/04-expect-continue/Example04.csproj" />
+    <Project Path="examples/05-operation-deduplication/Example05.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework Condition="'$(ResearchFramework)' == ''">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(ResearchFramework)' != ''">$(ResearchFramework)</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

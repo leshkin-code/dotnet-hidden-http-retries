@@ -1,0 +1,15 @@
+{
+  "Runtime": "11.0.0",
+  "Framework": ".NETCoreApp,Version=v11.0",
+  "OS": "Microsoft Windows 10.0.26300",
+  "Architecture": "X64",
+  "HttpAssembly": "11.0.0.0",
+  "HttpFile": "11.0.26.53018",
+  "HttpInformational": "11.0.0+297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+  "HttpSha256": "A86802733BA85DC875E7F9B28B341F55825DBBC36C19B497BB60556542B311D6",
+  "RunnerSha256": "D3AE7539F8AF4FB59540E7EA153DFA168868823E30E30E0B5FE1DE345E3ECBC3",
+  "Configuration": "Release",
+  "BuildSdk": "11.0.100",
+  "HttpVersion": "1.1",
+  "StopwatchFrequency": 10000000
+}

@@ -1,0 +1,15 @@
+{
+  "Runtime": "8.0.31",
+  "Framework": ".NETCoreApp,Version=v8.0",
+  "OS": "Debian GNU/Linux 12 (bookworm)",
+  "Architecture": "X64",
+  "HttpAssembly": "8.0.0.0",
+  "HttpFile": "8.0.3126.42015",
+  "HttpInformational": "8.0.31+1219a42122cf5190c7f512850557e38c422430dc",
+  "HttpSha256": "94F2AC057981727288C57925167E4C54C20061590AE8A63223D5F9D46C3C7B8D",
+  "RunnerSha256": "C451A0E10BEF09781430CA516EBB13D2C522E828C0ACDFFCC1AA39C5B0E53FE2",
+  "Configuration": "Release",
+  "BuildSdk": "10.0.405",
+  "HttpVersion": "1.1",
+  "StopwatchFrequency": 1000000000
+}

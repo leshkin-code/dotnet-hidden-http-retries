@@ -1,0 +1,42 @@
+{
+  "Environment": {
+    "BuildSdk": "10.0.405",
+    "Runtime": ".NET 10.0.16",
+    "HttpAssembly": "10.0.0.0",
+    "HttpFile": "10.0.1626.57010",
+    "HttpInformational": "10.0.16+70751fcf866e05a69b085a8d9e233b5da81aef80",
+    "OS": "Microsoft Windows 10.0.26300",
+    "Architecture": "X64",
+    "HttpVersion": "1.1",
+    "StopwatchFrequency": 10000000,
+    "Configuration": "Release",
+    "ProcessPerTrial": true
+  },
+  "LocalDate": "2026-12-24",
+  "RuntimeCommit": "e90aefe1c96f1632dd6892fb72fc179ef60d64a6",
+  "Manifest": "https://github.com/dotnet/dotnet/blob/70751fcf866e05a69b085a8d9e233b5da81aef80/src/source-manifest.json#L82-L86",
+  "HttpDllSha256": "4F69C7ADE1F2CB25F4058D303F45113FD43A5C3CCECAE272AC82B7C05B390F6A",
+  "AdditionalSourceSha256": {
+    "src/libraries/System.Net.Sockets/src/System/Net/Sockets/NetworkStream.cs": "743E75797F71D0232021119B8C4BCF4900EA0E760B5C12632FC93D8D67C8E880",
+    "src/libraries/System.Net.Sockets/src/System/Net/Sockets/Socket.Tasks.cs": "E0A1228310D7689D479D55605D5995D3A772C9586B19052CE517679BFEEE7E5C",
+    "src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectHelper.cs": "765CE9223567A143EABBB2279993D8269D46A50FE3BFFC9E96C10E2F3AE15792",
+    "src/libraries/System.Net.Sockets/src/System/Net/Sockets/TCPClient.cs": "38207609046B1AE4BD962E581DB9C48A24407ECD88D855064C2DC6395028CC4C",
+    "src/libraries/System.Net.Sockets/src/System/Net/Sockets/Socket.cs": "15A624E8CBFE1AC754702C3D0AC3BCF8070545472B25B33D0388DBB71ABBEF7A"
+  },
+  "PacketCapture": "BLOCKED",
+  "Primary": "connections --iterations 5",
+  "Supplemental": "abortive --iterations 5",
+  "Address": "127.0.0.1",
+  "VersionPolicy": "RequestVersionExact",
+  "MaxConnectionsPerServer": 1,
+  "PooledConnectionLifetime": "Infinite",
+  "Completion": "ResponseContentRead",
+  "UseProxy": false,
+  "AllowAutoRedirect": false,
+  "UseCookies": false,
+  "WorkerMs": 20000,
+  "ServerMs": 10000,
+  "ClientMs": 5000,
+  "BarrierMs": 5000,
+  "IntentionalDelayMs": 0
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="BuildSdk" Value="$(NETCoreSdkVersion)" />
+    <ProjectReference Include="../HttpRetry.FaultServer/HttpRetry.FaultServer.csproj" />
+    <ProjectReference Include="../HttpRetry.Diagnostics/HttpRetry.Diagnostics.csproj" />
+    <ProjectReference Include="../HttpRetry.Client/HttpRetry.Client.csproj" />
+  </ItemGroup>
+</Project>
